@@ -30,6 +30,10 @@ def normalize_value(value):
             return "inf" if value > 0 else "-inf"
         return value
     if isinstance(value, datetime.datetime):
+        # Excel stores a plain date as midnight. Showing "T00:00:00" on every
+        # date column is noise, so drop the time when there is none.
+        if (value.hour, value.minute, value.second, value.microsecond) == (0, 0, 0, 0):
+            return value.date().isoformat()
         return value.isoformat()
     if isinstance(value, (datetime.date, datetime.time)):
         return value.isoformat()

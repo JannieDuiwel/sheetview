@@ -21,7 +21,7 @@ def test_reads_multiple_sheets_in_order(make_xlsx):
 
 def test_dates_become_iso_strings(make_xlsx):
     path = make_xlsx("dates.xlsx", {"S": [["When"], [datetime.datetime(2026, 1, 4)]]})
-    assert read_xlsx(path)[0]["rows"] == [["2026-01-04T00:00:00"]]
+    assert read_xlsx(path)[0]["rows"] == [["2026-01-04"]]
 
 
 def test_merged_cells_keep_value_in_first_cell(make_xlsx):
@@ -31,6 +31,11 @@ def test_merged_cells_keep_value_in_first_cell(make_xlsx):
         merges={"S": ["A1:B1"]},
     )
     assert read_xlsx(path)[0]["headers"] == ["Title", "Column 2"]
+
+
+def test_datetimes_with_a_time_keep_it(make_xlsx):
+    path = make_xlsx("dt.xlsx", {"S": [["When"], [datetime.datetime(2026, 1, 4, 9, 30)]]})
+    assert read_xlsx(path)[0]["rows"] == [["2026-01-04T09:30:00"]]
 
 
 def test_blank_cells_become_none(make_xlsx):

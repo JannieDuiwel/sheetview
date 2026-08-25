@@ -19,6 +19,8 @@ def test_normalize_blank_becomes_none():
 def test_normalize_datetime_becomes_iso_string():
     assert normalize_value(datetime.date(2026, 1, 4)) == "2026-01-04"
     assert normalize_value(datetime.datetime(2026, 1, 4, 9, 30)) == "2026-01-04T09:30:00"
+    # A midnight datetime is Excel's way of storing a plain date.
+    assert normalize_value(datetime.datetime(2026, 1, 4, 0, 0)) == "2026-01-04"
     assert normalize_value(datetime.time(9, 30)) == "09:30:00"
 
 
