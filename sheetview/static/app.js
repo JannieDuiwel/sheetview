@@ -111,10 +111,25 @@ function drawColumnsPanel() {
   elements.columnsPanel.replaceChildren(fragment);
 }
 
+// Page orientation cannot be driven by a media query on column count, so the
+// app writes the @page rule itself.
+function applyPrintOrientation() {
+  const columnCount = visibleColumns(currentView()).length;
+  let style = document.getElementById("print-orientation");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "print-orientation";
+    document.head.appendChild(style);
+  }
+  const orientation = columnCount > 6 ? "landscape" : "portrait";
+  style.textContent = `@page { size: ${orientation}; margin: 12mm; }`;
+}
+
 function draw() {
   drawTabs();
   drawColumnsPanel();
   renderGrid(elements.grid, currentSheet(), currentView(), handlers);
+  applyPrintOrientation();
 }
 
 async function open(path) {
