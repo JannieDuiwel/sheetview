@@ -173,10 +173,33 @@ def read_xls(path):
         raw_rows = []
         for index in range(worksheet.nrows):
             raw_rows.append(
-                [normalize_value(cell) for cell in worksheet.row_values(index)]
+                [_xls_cell(cell, book.datemode) for cell in worksheet.row(index)]
             )
         sheets.append(_tabulate(raw_rows, worksheet.name))
     return sheets
+
+
+def _xls_cell(cell, datemode):
+    """Convert one legacy cell, using its type tag.
+
+    BIFF stores every number as a double and marks dates only through the
+    cell's type, so reading raw values turns dates into serial numbers like
+    46026.0 and integers into 7.0.
+    """
+    import xlrd
+
+    if cell.ctype == xlrd.XL_CELL_DATE:
+        return normalize_value(xlrd.xldate_as_datetime(cell.value, datemode))
+    if cell.ctype == xlrd.XL_CELL_BOOLEAN:
+        return bool(cell.value)
+    if cell.ctype == xlrd.XL_CELL_ERROR:
+        return None
+    if cell.ctype == xlrd.XL_CELL_NUMBER:
+        value = cell.value
+        if float(value).is_integer():
+            return int(value)
+        return normalize_value(value)
+    return normalize_value(cell.value)
 
 
 _READERS = {

@@ -1,3 +1,6 @@
 openpyxl>=3.1.5
 xlrd>=2.0.1
 pytest>=9.0.0
+# Test-only: xlrd reads legacy .xls but cannot write one, so fixtures for the
+# legacy path need a writer. Not imported by the application itself.
+xlwt>=1.3.0
