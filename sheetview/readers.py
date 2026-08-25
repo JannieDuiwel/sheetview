@@ -28,6 +28,10 @@ def normalize_value(value):
             return None
         if math.isinf(value):
             return "inf" if value > 0 else "-inf"
+        # Spreadsheets store whole numbers as doubles, so a quantity of 1 shows
+        # up as 1.0. Excel displays it as 1 and so should we.
+        if value.is_integer():
+            return int(value)
         return value
     if isinstance(value, datetime.datetime):
         # Excel stores a plain date as midnight. Showing "T00:00:00" on every
@@ -38,7 +42,10 @@ def normalize_value(value):
     if isinstance(value, (datetime.date, datetime.time)):
         return value.isoformat()
     if isinstance(value, str):
-        stripped = value.strip()
+        # Files converted from CSV can carry a byte-order mark inside the cell
+        # text itself, where decoding cannot reach it. It renders as invisible
+        # junk in a header, so strip it along with the whitespace.
+        stripped = value.strip().lstrip("﻿￾").strip()
         return stripped or None
     return str(value)
 
@@ -182,9 +189,8 @@ def read_xls(path):
 def _xls_cell(cell, datemode):
     """Convert one legacy cell, using its type tag.
 
-    BIFF stores every number as a double and marks dates only through the
-    cell's type, so reading raw values turns dates into serial numbers like
-    46026.0 and integers into 7.0.
+    BIFF marks dates only through the cell's type, so reading raw values
+    turns them into serial numbers like 46026.0.
     """
     import xlrd
 
@@ -194,11 +200,6 @@ def _xls_cell(cell, datemode):
         return bool(cell.value)
     if cell.ctype == xlrd.XL_CELL_ERROR:
         return None
-    if cell.ctype == xlrd.XL_CELL_NUMBER:
-        value = cell.value
-        if float(value).is_integer():
-            return int(value)
-        return normalize_value(value)
     return normalize_value(cell.value)
 
 
