@@ -122,3 +122,82 @@ def read_csv(path):
         raw_rows.append([_coerce_scalar(cell) for cell in row])
     name = os.path.splitext(os.path.basename(path))[0]
     return [_tabulate(raw_rows, name)]
+
+
+def read_xlsx(path):
+    """Read a modern Excel workbook into one sheet dict per worksheet."""
+    import openpyxl
+
+    if not os.path.exists(path):
+        raise ReadError("not_found", "File not found: {}".format(path))
+    try:
+        book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except PermissionError:
+        raise ReadError("locked", "File is locked by another program: {}".format(path))
+    except Exception as exc:
+        raise ReadError("parse_failed", "Could not read workbook: {}".format(exc))
+
+    sheets = []
+    try:
+        for worksheet in book.worksheets:
+            raw_rows = []
+            for row in worksheet.iter_rows(values_only=True):
+                raw_rows.append([normalize_value(cell) for cell in row])
+            while raw_rows and all(cell is None for cell in raw_rows[-1]):
+                raw_rows.pop()
+            sheets.append(_tabulate(raw_rows, worksheet.title))
+    finally:
+        book.close()
+    return sheets
+
+
+def read_xls(path):
+    """Read a legacy BIFF Excel workbook into one sheet dict per worksheet."""
+    import xlrd
+
+    if not os.path.exists(path):
+        raise ReadError("not_found", "File not found: {}".format(path))
+    try:
+        book = xlrd.open_workbook(path)
+    except PermissionError:
+        raise ReadError("locked", "File is locked by another program: {}".format(path))
+    except Exception as exc:
+        raise ReadError("parse_failed", "Could not read workbook: {}".format(exc))
+
+    sheets = []
+    for worksheet in book.sheets():
+        raw_rows = []
+        for index in range(worksheet.nrows):
+            raw_rows.append(
+                [normalize_value(cell) for cell in worksheet.row_values(index)]
+            )
+        sheets.append(_tabulate(raw_rows, worksheet.name))
+    return sheets
+
+
+_READERS = {
+    ".csv": ("csv", True, read_csv),
+    ".tsv": ("csv", True, read_csv),
+    ".txt": ("csv", True, read_csv),
+    ".xlsx": ("xlsx", True, read_xlsx),
+    ".xlsm": ("xlsx", True, read_xlsx),
+    ".xls": ("xls", False, read_xls),
+}
+
+
+def read_workbook(path):
+    """Read any supported spreadsheet into the common workbook shape."""
+    extension = os.path.splitext(path)[1].lower()
+    entry = _READERS.get(extension)
+    if entry is None:
+        raise ReadError(
+            "unsupported_format",
+            "SheetView cannot open {} files".format(extension or "extensionless"),
+        )
+    fmt, writable, reader = entry
+    return {
+        "path": path,
+        "format": fmt,
+        "writable": writable,
+        "sheets": reader(path),
+    }
