@@ -4,6 +4,7 @@ const state = {
   workbook: null,
   activeSheet: 0,
   views: [],
+  serverLost: false,
 };
 
 const elements = {
@@ -155,6 +156,41 @@ async function open(path) {
   elements.banner.hidden = true;
   draw();
 }
+
+// The server stops itself once nothing has talked to it for a while. An open
+// tab is "in use", so say so periodically — otherwise reading one sheet for
+// twenty minutes would kill the server underneath you.
+const HEARTBEAT_MS = 60000;
+
+async function heartbeat() {
+  if (!state.workbook) return;
+  try {
+    const response = await fetch("/health", { cache: "no-store" });
+    if (!response.ok) throw new Error("unhealthy");
+    if (state.serverLost) {
+      state.serverLost = false;
+      elements.banner.hidden = true;
+    }
+  } catch (error) {
+    if (!state.serverLost) {
+      state.serverLost = true;
+      showError(
+        "SheetView's background server has stopped. What you see here still " +
+          "works — sorting, filtering and Export PDF all run in this tab — but " +
+          "reloading or opening another file needs it back. Double-click the " +
+          "file again to restart it.",
+      );
+    }
+  }
+}
+
+setInterval(heartbeat, HEARTBEAT_MS);
+
+// Browsers throttle or freeze timers in hidden tabs, so a backgrounded tab can
+// miss heartbeats. Catch up the moment it comes back into view.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) heartbeat();
+});
 
 elements.columnsToggle.addEventListener("click", () => {
   elements.columnsPanel.hidden = !elements.columnsPanel.hidden;

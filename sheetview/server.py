@@ -1,8 +1,11 @@
 """A tiny local HTTP server that serves the viewer and reads spreadsheets."""
 
+import argparse
 import json
 import mimetypes
 import os
+import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -10,6 +13,10 @@ from sheetview.readers import ReadError, read_workbook
 
 HOST = "127.0.0.1"
 PORT = 8731
+
+# Seconds without a request before the server stops itself. The page sends a
+# heartbeat while it is open, so this measures "no tab open", not "not clicking".
+IDLE_TIMEOUT = 600
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
@@ -34,6 +41,7 @@ class Handler(BaseHTTPRequestHandler):
         """Keep the console quiet; the browser is the interface."""
 
     def do_GET(self):
+        self.server.last_activity = time.monotonic()
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path
         if route == "/health":
@@ -91,15 +99,65 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def build_server(port=PORT):
+def build_server(port=PORT, idle_timeout=IDLE_TIMEOUT):
     """Create the server without starting it. Port 0 binds an ephemeral port."""
-    return ThreadingHTTPServer((HOST, port), Handler)
+    httpd = ThreadingHTTPServer((HOST, port), Handler)
+    httpd.idle_timeout = idle_timeout
+    httpd.last_activity = time.monotonic()
+    return httpd
 
 
-def main():
-    httpd = build_server()
-    print("SheetView listening on http://{}:{}".format(HOST, PORT))
-    httpd.serve_forever()
+def start_idle_monitor(httpd, interval=None):
+    """Stop the server once nothing has talked to it for idle_timeout seconds.
+
+    Returns the watcher thread, or None when idle shutdown is disabled.
+    """
+    if not httpd.idle_timeout:
+        return None
+    if interval is None:
+        interval = min(30.0, httpd.idle_timeout / 2.0)
+
+    def watch():
+        while True:
+            time.sleep(interval)
+            idle_for = time.monotonic() - httpd.last_activity
+            if idle_for >= httpd.idle_timeout:
+                # shutdown() blocks until serve_forever() returns, so it must
+                # not run on the serving thread.
+                httpd.shutdown()
+                return
+
+    thread = threading.Thread(target=watch, daemon=True, name="idle-monitor")
+    thread.start()
+    return thread
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="sheetview.server")
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=IDLE_TIMEOUT,
+        metavar="SECONDS",
+        help="stop once idle this long; 0 runs forever (default: %(default)s)",
+    )
+    args = parser.parse_args(argv)
+
+    httpd = build_server(port=args.port, idle_timeout=args.idle_timeout)
+    start_idle_monitor(httpd)
+    if args.idle_timeout:
+        print(
+            "SheetView listening on http://{}:{} (stops after {:g}s idle)".format(
+                HOST, args.port, args.idle_timeout
+            )
+        )
+    else:
+        print("SheetView listening on http://{}:{}".format(HOST, args.port))
+    try:
+        httpd.serve_forever()
+    finally:
+        httpd.server_close()
 
 
 if __name__ == "__main__":

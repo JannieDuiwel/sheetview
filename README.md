@@ -79,6 +79,26 @@ A small Python server runs on `127.0.0.1:8731` and serves a single page. The
 launcher starts that server on first use and reuses it afterwards, so the
 first open takes about a second and every one after that is instant.
 
+The server does not stay resident forever. It stops itself after 10 minutes
+with no activity, and the launcher starts it again the next time you open a
+file — so the cost of having opened a spreadsheet an hour ago is zero.
+
+An open tab counts as activity: the page sends a heartbeat every 60 seconds,
+so reading one sheet for an hour will not pull the server out from under you.
+Close the tab and the server exits about 10 minutes later.
+
+If the server does go away while a tab is still open, that tab keeps working
+— the whole workbook is already in browser memory, so sorting, filtering,
+hiding columns and Export PDF all still run. Only reloading the page or
+opening a different file needs the server back.
+
+Tune or disable the timeout:
+
+```bash
+python -m sheetview.server --idle-timeout 1800   # 30 minutes
+python -m sheetview.server --idle-timeout 0      # never stop
+```
+
 Parsing happens in Python — `openpyxl` for `.xlsx`, `xlrd` for legacy `.xls`,
 the standard library for delimited text — and each format is normalized into
 the same shape before it reaches the browser.
