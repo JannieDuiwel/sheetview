@@ -12,15 +12,30 @@ pip install -r requirements.txt
 Register the file types — per-user, no admin rights, reversible:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File sheetview/register-file-types.ps1
+powershell -ExecutionPolicy Bypass -File sheetview/register-file-types.ps1 -SetDefault
 ```
 
-Add `-WhatIf` first if you want to see exactly which registry keys it writes.
-It only touches `HKCU:\Software\Classes`, and only adds SheetView to the
-"Open with" list — Excel stays installed and stays your default until you say
-otherwise. To make SheetView the default: right-click a spreadsheet → Open
-with → Choose another app → SheetView → Always use this app. To undo
-everything, run the same script with `-Unregister`.
+`-SetDefault` makes SheetView the handler for double-clicks. Without it the
+script only adds SheetView to the "Open with" list, which is enough *only* if
+another program already owns the extension and you want to promote SheetView
+from Explorer — if nothing owns it, being listed changes nothing and Windows
+keeps asking which app to use.
+
+Add `-WhatIf` to see exactly which registry keys it writes without writing
+them. It only touches `HKCU:\Software\Classes`.
+
+The script never writes `UserChoice`. That key is hash-protected by Windows,
+and writing it directly is what gets flagged as association hijacking. So if
+you have already picked a default for an extension through Explorer, that
+choice wins and the script says so — change it from Explorer instead:
+right-click a file → Open with → Choose another app → SheetView → Always use
+this app.
+
+To undo everything, run the same script with `-Unregister`. It releases only
+the extensions still pointing at SheetView.
+
+Explorer caches associations. If a double-click still prompts, sign out and
+back in.
 
 ## Use
 
