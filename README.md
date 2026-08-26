@@ -9,11 +9,18 @@ Double-click a spreadsheet and it opens in your browser.
 pip install -r requirements.txt
 ```
 
-Register the file types — per-user, no admin rights, reversible:
+Build the launcher exe and register the file types — per-user, no admin
+rights, reversible:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File sheetview/register-file-types.ps1 -SetDefault
 ```
+
+That builds `SheetView.exe` on first run if it is missing (a ~6 KB shim
+compiled by the C# compiler that ships with Windows — no SDK needed) and
+registers it. Windows needs a real application to associate files with:
+pointing an association straight at `pythonw.exe` shows up in Explorer as
+"Python", and picking it there would run Python without the launcher.
 
 `-SetDefault` makes SheetView the handler for double-clicks. Without it the
 script only adds SheetView to the "Open with" list, which is enough *only* if

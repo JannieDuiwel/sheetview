@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.pdf
+
+# Built artifact - rebuild with sheetview/build-exe.ps1
+SheetView.exe

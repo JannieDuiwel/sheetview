@@ -31,6 +31,21 @@ param(
     [switch]$Unregister
 )
 
+function Confirm-RegistryKey {
+    <#
+        Create a registry key only when it is missing.
+
+        New-Item -Force on an existing registry key DELETES and recreates it,
+        taking every subkey with it. Using it on HKCU:\Software\Classes\.xlsx
+        silently destroys the OpenWithProgids list written moments earlier,
+        which removes SheetView from the "Open with" picker.
+    #>
+    param([string]$Path)
+    if (-not (Test-Path $Path)) {
+        New-Item -Path $Path -Force | Out-Null
+    }
+}
+
 function Get-UserChoiceProgId {
     <#
         The handler Windows actually honours, when the user has picked one.
@@ -71,6 +86,12 @@ if ($Unregister) {
             }
         }
     }
+    $appKey = Join-Path $classes 'Applications\SheetView.exe'
+    if (Test-Path $appKey) {
+        if ($PSCmdlet.ShouldProcess($appKey, 'Remove')) {
+            Remove-Item -Path $appKey -Recurse -Force
+        }
+    }
     $progKey = Join-Path $classes $progId
     if (Test-Path $progKey) {
         if ($PSCmdlet.ShouldProcess($progKey, 'Remove')) {
@@ -82,23 +103,39 @@ if ($Unregister) {
     return
 }
 
-$pythonw = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source
-if (-not $pythonw) {
-    $pythonw = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
+# Explorer's picker lists applications, so the association points at our own
+# exe rather than at pythonw.exe -- which would show up as "Python" and, if
+# picked, would run Python without the launcher.
+$exe = Join-Path $PSScriptRoot 'SheetView.exe'
+if (-not (Test-Path $exe)) {
+    Write-Host 'SheetView.exe not built yet - building it now...'
+    & (Join-Path $PSScriptRoot 'build-exe.ps1')
 }
-if (-not $pythonw) {
-    throw 'Neither pythonw.exe nor python.exe is on PATH.'
+if (-not (Test-Path $exe)) {
+    throw "SheetView.exe missing at $exe. Run build-exe.ps1 first."
 }
 
-$command = '"{0}" "{1}" "%1"' -f $pythonw, $launcher
+$command = '"{0}" "%1"' -f $exe
+$appKey = Join-Path $classes 'Applications\SheetView.exe'
 
 if ($PSCmdlet.ShouldProcess("$classes\$progId", 'Create ProgID')) {
-    New-Item -Path (Join-Path $classes "$progId\shell\open\command") -Force | Out-Null
+    Confirm-RegistryKey (Join-Path $classes "$progId\shell\open\command")
     Set-ItemProperty -Path (Join-Path $classes $progId) -Name '(Default)' -Value 'Spreadsheet (SheetView)'
-    # Without this, Explorer names the handler after the executable's version
-    # info -- which for pythonw.exe is just "Python".
     Set-ItemProperty -Path (Join-Path $classes $progId) -Name 'FriendlyAppName' -Value 'SheetView'
     Set-ItemProperty -Path (Join-Path $classes "$progId\shell\open\command") -Name '(Default)' -Value $command
+}
+
+# Registering under Applications\ is what actually puts SheetView in the
+# "Choose another app" list and lets Windows write a proper UserChoice when
+# you tick "Always use this app".
+if ($PSCmdlet.ShouldProcess($appKey, 'Register as a selectable application')) {
+    Confirm-RegistryKey (Join-Path $appKey 'shell\open\command')
+    Set-ItemProperty -Path $appKey -Name 'FriendlyAppName' -Value 'SheetView'
+    Set-ItemProperty -Path (Join-Path $appKey 'shell\open\command') -Name '(Default)' -Value $command
+    Confirm-RegistryKey (Join-Path $appKey 'SupportedTypes')
+    foreach ($ext in $Extensions) {
+        Set-ItemProperty -Path (Join-Path $appKey 'SupportedTypes') -Name $ext -Value ''
+    }
 }
 
 $blocked = @()
@@ -107,7 +144,7 @@ $claimed = @()
 foreach ($ext in $Extensions) {
     $key = Join-Path $classes "$ext\OpenWithProgids"
     if ($PSCmdlet.ShouldProcess($key, "Offer $progId")) {
-        New-Item -Path $key -Force | Out-Null
+        Confirm-RegistryKey $key
         Set-ItemProperty -Path $key -Name $progId -Value ([byte[]]@()) -Type None
     }
 
@@ -119,7 +156,7 @@ foreach ($ext in $Extensions) {
         continue
     }
     if ($PSCmdlet.ShouldProcess((Join-Path $classes $ext), "Set default handler to $progId")) {
-        New-Item -Path (Join-Path $classes $ext) -Force | Out-Null
+        Confirm-RegistryKey (Join-Path $classes $ext)
         Set-ItemProperty -Path (Join-Path $classes $ext) -Name '(Default)' -Value $progId
         $claimed += $ext
     }
