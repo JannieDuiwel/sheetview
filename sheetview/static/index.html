@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SheetView</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/print.css" media="print">
+</head>
+<body>
+  <header id="toolbar">
+    <h1 id="filename">SheetView</h1>
+    <div id="actions">
+      <button id="columns-toggle" type="button">Columns</button>
+      <button id="export-pdf" type="button">Export PDF</button>
+    </div>
+  </header>
+  <div id="banner" hidden></div>
+  <nav id="sheet-tabs"></nav>
+  <div id="columns-panel" hidden></div>
+  <h2 id="print-title"></h2>
+  <main id="grid"></main>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

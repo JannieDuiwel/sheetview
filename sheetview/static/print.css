@@ -1,0 +1,60 @@
+@page {
+  margin: 12mm;
+}
+
+#toolbar,
+#sheet-tabs,
+#columns-panel,
+#banner,
+.filter-row,
+.resizer {
+  display: none !important;
+}
+
+body {
+  height: auto;
+  display: block;
+}
+
+#print-title {
+  display: block;
+  font-size: 12pt;
+  font-weight: 600;
+  margin: 0 0 6pt;
+}
+
+#grid {
+  overflow: visible;
+  height: auto;
+}
+
+table {
+  width: 100%;
+  table-layout: auto;
+  font-size: 9pt;
+}
+
+/* This is what repeats the header row on every printed page. */
+thead {
+  display: table-header-group;
+}
+
+tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+th, td {
+  white-space: normal;
+  overflow: visible;
+  border: 1px solid #999;
+  padding: 2pt 4pt;
+}
+
+/* Undo the sticky header, which otherwise prints floating over row one. */
+thead th {
+  position: static;
+  background: #eee !important;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
