@@ -2,6 +2,7 @@
 
 import csv
 import datetime
+import io
 import math
 import os
 
@@ -129,7 +130,10 @@ def read_csv(path):
     text = _decode(path)
     delimiter = _sniff_delimiter(text)
     raw_rows = []
-    for row in csv.reader(text.splitlines(), delimiter=delimiter):
+    # Feed the parser a stream, not pre-split lines: splitlines() would break
+    # apart a quoted field that legitimately contains a newline.
+    stream = io.StringIO(text, newline="")
+    for row in csv.reader(stream, delimiter=delimiter):
         raw_rows.append([_coerce_scalar(cell) for cell in row])
     name = os.path.splitext(os.path.basename(path))[0]
     return [_tabulate(raw_rows, name)]
