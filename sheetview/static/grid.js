@@ -43,16 +43,72 @@ export function visibleRows(sheet, view) {
   return direction === "desc" ? sorted.reverse() : sorted;
 }
 
-export function renderRows(tbody, sheet, view) {
+export function columnIsNumeric(sheet, index) {
+  let numbers = 0;
+  let others = 0;
+  for (const row of sheet.rows) {
+    const value = row[index];
+    if (value === null || value === undefined) continue;
+    if (typeof value === "number") numbers += 1;
+    else others += 1;
+    if (numbers + others >= 50) break;
+  }
+  return numbers > others;
+}
+
+export function coerceInput(text, previous, isNumericColumn = false) {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  // Keep a number a number. A blank cell has no type of its own, so fall back
+  // to what the rest of its column looks like.
+  const wantsNumber =
+    typeof previous === "number" ||
+    ((previous === null || previous === undefined) && isNumericColumn);
+  if (wantsNumber) {
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : trimmed;
+  }
+  return trimmed;
+}
+
+export function renderRows(tbody, sheet, view, onEdit) {
   const columns = visibleColumns(view);
+  const numericColumn = {};
+  if (onEdit) {
+    for (const index of columns) numericColumn[index] = columnIsNumeric(sheet, index);
+  }
   const fragment = document.createDocumentFragment();
   for (const row of visibleRows(sheet, view)) {
+    // Sorting and filtering reorder what is shown, so remember where this row
+    // actually lives. visibleRows returns references into sheet.rows.
+    const sourceIndex = sheet.rows.indexOf(row);
     const tr = document.createElement("tr");
+    tr.dataset.row = String(sourceIndex);
     for (const index of columns) {
       const td = document.createElement("td");
       const value = row[index];
       if (typeof value === "number") td.className = "numeric";
       td.textContent = value === null || value === undefined ? "" : String(value);
+      if (onEdit) {
+        td.contentEditable = "true";
+        td.spellcheck = false;
+        td.addEventListener("blur", () => {
+          const next = coerceInput(td.textContent, row[index], numericColumn[index]);
+          if (next !== row[index]) onEdit(sourceIndex, index, next);
+        });
+        td.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            td.blur();
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            td.textContent =
+              value === null || value === undefined ? "" : String(value);
+            td.blur();
+          }
+        });
+      }
       tr.appendChild(td);
     }
     fragment.appendChild(tr);
@@ -115,5 +171,5 @@ export function renderGrid(container, sheet, view, handlers) {
   const tbody = document.createElement("tbody");
   table.appendChild(tbody);
   container.replaceChildren(table);
-  renderRows(tbody, sheet, view);
+  renderRows(tbody, sheet, view, handlers.onEdit);
 }

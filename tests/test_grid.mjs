@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  coerceInput,
+  columnIsNumeric,
   createViewState,
   visibleColumns,
   visibleRows,
@@ -99,4 +101,50 @@ test("hidden columns drop out of visibleColumns", () => {
   const view = createViewState(sheet);
   view.hidden[1] = true;
   assert.deepEqual(visibleColumns(view), [0]);
+});
+
+test("coerceInput keeps numbers numeric when they still parse", () => {
+  assert.equal(coerceInput("42", 12), 42);
+  assert.equal(coerceInput("3.5", 12), 3.5);
+});
+
+test("coerceInput falls back to text when a number no longer parses", () => {
+  assert.equal(coerceInput("n/a", 12), "n/a");
+});
+
+test("coerceInput leaves text as text even when numeric-looking", () => {
+  assert.equal(coerceInput("007", "abc"), "007");
+});
+
+test("coerceInput turns blanks into null", () => {
+  assert.equal(coerceInput("   ", 12), null);
+  assert.equal(coerceInput("", "abc"), null);
+});
+
+test("coerceInput trims surrounding whitespace", () => {
+  assert.equal(coerceInput("  hi  ", "abc"), "hi");
+});
+
+test("coerceInput treats a blank previous value as text", () => {
+  assert.equal(coerceInput("5", null), "5");
+});
+
+test("coerceInput uses the column when the previous value was blank", () => {
+  assert.equal(coerceInput("5", null, true), 5);
+  assert.equal(coerceInput("5", null, false), "5");
+  assert.equal(coerceInput("n/a", null, true), "n/a");
+});
+
+test("columnIsNumeric reads the column, not one cell", () => {
+  const sheet = {
+    name: "S",
+    headers: ["Qty", "Code"],
+    rows: [
+      [1, "A1"],
+      [2, "B2"],
+      [null, null],
+    ],
+  };
+  assert.equal(columnIsNumeric(sheet, 0), true);
+  assert.equal(columnIsNumeric(sheet, 1), false);
 });

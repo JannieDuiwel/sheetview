@@ -169,3 +169,18 @@ def test_saving_counts_as_activity(make_file):
         httpd.shutdown()
         thread.join(timeout=5)
         httpd.server_close()
+
+
+def test_second_server_cannot_shadow_the_first():
+    """Two servers on one port would answer requests unpredictably.
+
+    http.server's default allow_reuse_address lets that happen on Windows, so
+    a stale build can keep serving after a new one seems to have started.
+    """
+    first = build_server(port=0)
+    port = first.server_address[1]
+    try:
+        with pytest.raises(OSError):
+            build_server(port=port)
+    finally:
+        first.server_close()

@@ -129,9 +129,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class Server(ThreadingHTTPServer):
+    """A server that refuses to share its port.
+
+    http.server sets allow_reuse_address, which on Windows lets a second
+    process bind a port that is already being listened on. Both then hold it
+    and requests land on whichever the OS picks, so an old build can keep
+    answering after a new one appears to have started. Failing to bind is far
+    easier to diagnose than that.
+    """
+
+    allow_reuse_address = os.name != "nt"
+
+
 def build_server(port=PORT, idle_timeout=IDLE_TIMEOUT):
     """Create the server without starting it. Port 0 binds an ephemeral port."""
-    httpd = ThreadingHTTPServer((HOST, port), Handler)
+    httpd = Server((HOST, port), Handler)
     httpd.idle_timeout = idle_timeout
     httpd.last_activity = time.monotonic()
     return httpd
