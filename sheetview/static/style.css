@@ -126,3 +126,15 @@ td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
   height: 100%;
   cursor: col-resize;
 }
+
+td[contenteditable="true"]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: #fffbe6;
+}
+
+#save:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}

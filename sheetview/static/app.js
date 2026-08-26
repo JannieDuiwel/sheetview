@@ -5,6 +5,7 @@ const state = {
   activeSheet: 0,
   views: [],
   serverLost: false,
+  dirty: false,
 };
 
 const elements = {
@@ -16,6 +17,7 @@ const elements = {
   columnsPanel: document.getElementById("columns-panel"),
   columnsToggle: document.getElementById("columns-toggle"),
   exportPdf: document.getElementById("export-pdf"),
+  save: document.getElementById("save"),
 };
 
 function showError(message) {
@@ -47,7 +49,12 @@ const handlers = {
   onFilter(index, value) {
     currentView().filters[index] = value;
     const tbody = elements.grid.querySelector("tbody");
-    if (tbody) renderRows(tbody, currentSheet(), currentView());
+    if (tbody) renderRows(tbody, currentSheet(), currentView(), handlers.onEdit);
+  },
+
+  onEdit(rowIndex, columnIndex, value) {
+    currentSheet().rows[rowIndex][columnIndex] = value;
+    markDirty();
   },
 
   onResizeStart(event, index, th) {
@@ -141,9 +148,13 @@ async function open(path) {
     showError("Could not reach the SheetView server.");
     return;
   }
-  const payload = await response.json();
-  if (!response.ok) {
-    showError(payload.error ? payload.error.message : "Could not open that file.");
+  const payload = await readJson(response);
+  if (!response.ok || !payload) {
+    showError(
+      payload && payload.error
+        ? payload.error.message
+        : `Could not open that file (server answered ${response.status}).`,
+    );
     return;
   }
   state.workbook = payload;
@@ -154,7 +165,85 @@ async function open(path) {
   elements.printTitle.textContent = name;
   document.title = `${name} — SheetView`;
   elements.banner.hidden = true;
+  markClean("Save");
   draw();
+}
+
+async function readJson(response) {
+  // An error page (a 500, a proxy, an older server answering 501) is HTML, not
+  // JSON. Without this the parse throws and the caller is left hanging.
+  try {
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+function markDirty() {
+  state.dirty = true;
+  elements.save.disabled = false;
+  elements.save.textContent = "Save •";
+}
+
+function markClean(label) {
+  state.dirty = false;
+  elements.save.disabled = true;
+  elements.save.textContent = label;
+}
+
+async function save() {
+  elements.save.disabled = true;
+  elements.save.textContent = "Saving…";
+
+  const body = { ...state.workbook };
+  // Legacy .xls cannot be written, so it converts alongside the original.
+  if (!state.workbook.writable) {
+    body.save_as = state.workbook.path.replace(/\.xls$/i, ".xlsx");
+  }
+
+  let response;
+  try {
+    response = await fetch("/api/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    showError(
+      "Could not reach the SheetView server, so nothing was saved. Your edits " +
+        "are still here. Double-click the file again to restart the server, " +
+        "then press Save.",
+    );
+    markDirty();
+    return;
+  }
+
+  const payload = await readJson(response);
+  if (!response.ok || !payload || !payload.path) {
+    const detail =
+      payload && payload.error
+        ? payload.error.message
+        : `The server answered ${response.status}.`;
+    showError(detail + " Nothing was written; your edits are still here.");
+    markDirty();
+    return;
+  }
+
+  const savedTo = payload.path;
+  const renamed = savedTo !== state.workbook.path;
+  state.workbook.path = savedTo;
+  if (renamed) {
+    state.workbook.writable = true;
+    state.workbook.format = "xlsx";
+    const name = savedTo.split(/[\\/]/).pop();
+    elements.filename.textContent = name;
+    elements.printTitle.textContent = name;
+    document.title = `${name} — SheetView`;
+    showError("Saved as " + name + ". The original .xls was left unchanged.");
+  } else {
+    elements.banner.hidden = true;
+  }
+  markClean("Saved");
 }
 
 // The server stops itself once nothing has talked to it for a while. An open
@@ -197,6 +286,20 @@ elements.columnsToggle.addEventListener("click", () => {
 });
 
 elements.exportPdf.addEventListener("click", () => window.print());
+
+elements.save.addEventListener("click", save);
+
+// Ctrl+S is the reflex for anyone who has used a spreadsheet.
+window.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    if (state.dirty) save();
+  }
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (state.dirty) event.preventDefault();
+});
 
 const requested = new URLSearchParams(window.location.search).get("file");
 if (requested) {

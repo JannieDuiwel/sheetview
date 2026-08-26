@@ -10,6 +10,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from sheetview.readers import ReadError, read_workbook
+from sheetview.writers import WriteError, write_workbook
 
 HOST = "127.0.0.1"
 PORT = 8731
@@ -31,6 +32,9 @@ _STATUS_FOR_CODE = {
     "locked": 423,
     "decode_failed": 422,
     "parse_failed": 422,
+    "read_only": 409,
+    "multi_sheet_csv": 409,
+    "write_failed": 500,
 }
 
 
@@ -53,6 +57,32 @@ class Handler(BaseHTTPRequestHandler):
         if route.startswith("/static/"):
             return self._send_static(route[len("/static/"):])
         self._not_found()
+
+    def do_POST(self):
+        self.server.last_activity = time.monotonic()
+        if urllib.parse.urlparse(self.path).path != "/api/save":
+            return self._not_found()
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            payload = json.loads(self.rfile.read(length))
+        except (ValueError, UnicodeDecodeError):
+            return self._send_json(
+                400,
+                {"error": {"code": "bad_request", "message": "Body is not valid JSON"}},
+            )
+        if not isinstance(payload, dict) or "sheets" not in payload:
+            return self._send_json(
+                400,
+                {"error": {"code": "bad_request", "message": "Body is not a workbook"}},
+            )
+        try:
+            written = write_workbook(payload, payload.get("save_as"))
+        except WriteError as err:
+            status = _STATUS_FOR_CODE.get(err.code, 500)
+            return self._send_json(
+                status, {"error": {"code": err.code, "message": err.message}}
+            )
+        self._send_json(200, {"path": written})
 
     def _handle_open(self, parsed):
         paths = urllib.parse.parse_qs(parsed.query).get("path")
@@ -99,9 +129,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class Server(ThreadingHTTPServer):
+    """A server that refuses to share its port.
+
+    http.server sets allow_reuse_address, which on Windows lets a second
+    process bind a port that is already being listened on. Both then hold it
+    and requests land on whichever the OS picks, so an old build can keep
+    answering after a new one appears to have started. Failing to bind is far
+    easier to diagnose than that.
+    """
+
+    allow_reuse_address = os.name != "nt"
+
+
 def build_server(port=PORT, idle_timeout=IDLE_TIMEOUT):
     """Create the server without starting it. Port 0 binds an ephemeral port."""
-    httpd = ThreadingHTTPServer((HOST, port), Handler)
+    httpd = Server((HOST, port), Handler)
     httpd.idle_timeout = idle_timeout
     httpd.last_activity = time.monotonic()
     return httpd

@@ -61,6 +61,17 @@ def test_duplicate_and_blank_headers(make_file):
     assert read_csv(path)[0]["headers"] == ["a", "Column 2", "a (2)"]
 
 
+def test_quoted_newline_stays_in_one_cell(make_file):
+    """A newline inside quotes is data, not a row break."""
+    path = make_file("multiline.csv", 'a,b\n1,"line one\nline two"\n')
+    assert read_csv(path)[0]["rows"] == [[1, "line one\nline two"]]
+
+
+def test_quoted_delimiter_stays_in_one_cell(make_file):
+    path = make_file("quoted.csv", 'a,b\n1,"x,y"\n')
+    assert read_csv(path)[0]["rows"] == [[1, "x,y"]]
+
+
 def test_empty_file_yields_empty_sheet(make_file):
     path = make_file("empty.csv", "")
     sheets = read_csv(path)

@@ -58,3 +58,9 @@ thead th {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
+/* The editing affordance is screen-only. */
+td[contenteditable="true"] {
+  outline: none !important;
+  background: transparent !important;
+}

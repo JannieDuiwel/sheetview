@@ -57,6 +57,9 @@ python sheetview/launcher.pyw path/to/file.xlsx
   type-aware, so `3` comes before `12`.
 - Type in the filter row to narrow rows. Filters combine across columns.
 - **Columns** toggles which columns show. Drag a header's right edge to resize.
+- Click any cell to edit it. **Enter** commits, **Escape** reverts. **Save**
+  (or Ctrl+S) writes back to the original file — there is no autosave, and
+  nothing is written until you ask.
 - **Export PDF** prints exactly what you see — current filters, current
   columns — through your browser's Save as PDF. Header rows repeat on every
   page, and wide sheets switch to landscape automatically.
@@ -68,9 +71,9 @@ coming back leaves your view as you had it.
 
 | Extension | Read | Write |
 |---|---|---|
-| `.csv`, `.tsv`, `.txt` | yes | planned |
-| `.xlsx`, `.xlsm` | yes | planned |
-| `.xls` (legacy) | yes | no |
+| `.csv`, `.tsv`, `.txt` | yes | yes |
+| `.xlsx`, `.xlsm` | yes | yes |
+| `.xls` (legacy) | yes | saves as `.xlsx` |
 
 CSV delimiter and encoding are detected automatically — comma, semicolon, tab
 or pipe, and UTF-8, UTF-8-with-BOM or Windows-1252.
@@ -78,7 +81,12 @@ or pipe, and UTF-8, UTF-8-with-BOM or Windows-1252.
 Formulas display their last-calculated value. Cell colours, fonts, charts and
 pivot tables are not rendered.
 
-Editing is not in this version. The viewer never writes to your files.
+Saving a legacy `.xls` writes a `.xlsx` beside it and leaves the original
+untouched — writing BIFF is not worth the dependency.
+
+Writes go through a temp file in the same directory and are swapped into place,
+so an interrupted save cannot leave you with a half-written spreadsheet. A CSV
+is always written comma-delimited and UTF-8, whatever the source used.
 
 ## How it works
 
